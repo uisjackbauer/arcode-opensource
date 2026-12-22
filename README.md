@@ -107,6 +107,17 @@ node scripts/fetch-engine.mjs --target ~/.local/lib/arcode/desktop-pkg/resources
 
 Full details: [docs/INSTALL-LINUX.md](docs/INSTALL-LINUX.md).
 
+**Debian 12 egress add-on (completed 2026-12-22)** — selectable Tor / Cloudflare WARP
+egress for the stock Linux build (the in-app Shield dialog needs fork-only engine
+routes, so the switch lives outside the app):
+
+```bash
+bash linux/debian/install-debian.sh
+arcode-egress tor|warp|direct|status
+```
+
+See [linux/debian/README.md](linux/debian/README.md).
+
 ## System requirements
 
 - Windows 10 or 11, x64
