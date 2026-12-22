@@ -7,6 +7,10 @@ MODE_FILE="$HOME/.config/arcode-egress"
 BRIDGE="$HOME/.local/bin/arcode-egress-bridge.py"
 REAL="$HOME/.local/lib/arcode/arcode"
 
+# SSH sessions have no DISPLAY; the container's Xvfb screen is :1.
+# Without this Electron aborts with "Missing X server or $DISPLAY".
+export DISPLAY="${DISPLAY:-:1}"
+
 mode=$(tr -d '[:space:]' < "$MODE_FILE" 2>/dev/null)
 case "$mode" in
     warp)   port=18082 ;;

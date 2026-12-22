@@ -71,6 +71,7 @@ mode applies to Electron and to the engine it spawns.
 | Engine `models.dev` fetch | no `Failed to fetch models.dev` in `~/.local/share/opencode/log/opencode.log`; UI reports 75+ providers connected |
 | Dead-proxy control | `HTTPS_PROXY=http://127.0.0.1:18099` -> `ECONNREFUSED`, proving the engine honours the variable |
 | Window | `xwininfo` shows `arcode` 1279x799 on `DISPLAY=:1` |
+| `env -u DISPLAY arcode` from SSH | wrapper defaults `DISPLAY=:1`; window opens and UI reports 75+ providers |
 
 ## Caveats
 
@@ -80,4 +81,7 @@ mode applies to Electron and to the engine it spawns.
   rapid reconnects; a retry succeeds.
 - The in-app Shield dialog still shows `Connecting`; ignore it, egress is
   controlled by `arcode-egress`.
+- SSH sessions do not inherit `DISPLAY`; the wrapper exports `DISPLAY=:1` when
+  it is unset. The `dbus/bus.cc: Could not parse server address` warning that
+  follows is harmless (no session bus in the container) and does not block the UI.
 - Uninstall: `bash linux/debian/install-debian.sh --uninstall`.
