@@ -32,3 +32,8 @@
 *.dat binary
 *.bin binary
 *.pdf binary
+
+# Debian/Linux launcher scripts (no extension for arcode / arcode-egress)
+linux/debian/* text eol=lf
+*.sh text eol=lf
+*.py text eol=lf

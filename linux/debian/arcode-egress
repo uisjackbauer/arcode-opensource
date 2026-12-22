@@ -1,0 +1,55 @@
+#!/bin/bash
+# Author: workb  date: 2026-12-22
+# Switch Arcode egress and restart the app.
+#   arcode-egress tor     -> Tor       (socks5 127.0.0.1:9150 via local bridge 18081)
+#   arcode-egress warp    -> Cloudflare WARP (socks5 127.0.0.1:40000 via local bridge 18082)
+#   arcode-egress direct  -> no proxy
+#   arcode-egress status  -> show current mode and egress IP
+set -u
+MODE_FILE="$HOME/.config/arcode-egress"
+BIN="$HOME/.local/bin/arcode"
+BRIDGE="$HOME/.local/bin/arcode-egress-bridge.py"
+REAL_DIR="$HOME/.local/lib/arcode"
+
+show_ip() {
+    case "$1" in
+        tor)  url="http://127.0.0.1:18081" ;;
+        warp) url="http://127.0.0.1:18082" ;;
+        *)    url="" ;;
+    esac
+    if [ -n "$url" ]; then
+        line=$(curl -s --max-time 25 -x "$url" https://www.cloudflare.com/cdn-cgi/trace 2>/dev/null | grep -E "^(ip|warp|loc)=" | tr '\n' ' ')
+    else
+        line=$(curl -s --max-time 15 https://www.cloudflare.com/cdn-cgi/trace 2>/dev/null | grep -E "^(ip|warp|loc)=" | tr '\n' ' ')
+    fi
+    echo "egress probe: ${line:-failed}"
+}
+
+cmd=${1:-status}
+case "$cmd" in
+    tor|warp|direct)
+        mkdir -p "$(dirname "$MODE_FILE")"
+        printf '%s\n' "$cmd" > "$MODE_FILE"
+        ;;
+    status)
+        echo "mode: $(cat "$MODE_FILE" 2>/dev/null || echo tor)"
+        pgrep -u "$(id -u)" -f 'arcode-egress-bridge\.py' >/dev/null 2>&1 && echo "bridge: running" || echo "bridge: stopped"
+        show_ip "$(cat "$MODE_FILE" 2>/dev/null || echo tor)"
+        exit 0
+        ;;
+    *)
+        echo "usage: arcode-egress [tor|warp|direct|status]"
+        exit 2
+        ;;
+esac
+
+# restart Arcode so the new proxy env reaches Electron and the engine
+pkill -u "$(id -u)" -f "$REAL_DIR/electron/electron" 2>/dev/null
+pkill -u "$(id -u)" -f "$REAL_DIR/desktop-pkg/resources/opencode-cli" 2>/dev/null
+sleep 2
+export DISPLAY="${DISPLAY:-:1}"
+nohup setsid "$BIN" > "$HOME/.cache/arcode-launch.log" 2>&1 < /dev/null &
+sleep 4
+echo "mode -> $cmd"
+show_ip "$cmd"
+pgrep -u "$(id -u)" -f "$REAL_DIR/electron/electron" >/dev/null 2>&1 && echo "arcode: running" || echo "arcode: NOT running (see ~/.cache/arcode-launch.log)"

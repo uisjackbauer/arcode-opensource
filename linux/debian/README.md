@@ -1,0 +1,83 @@
+# Debian 12 (bookworm) egress wrapper — completed 2026-12-22
+
+Status: **done and verified on Debian 12** (container: Xvfb `:1` + XFCE4,
+user-local install, no root, stock `opencode-cli` 1.19.6 engine built from
+`scripts/build-linux.sh`).
+
+This directory is a small add-on, not a fork of the app: it lets the stock
+Arcode build run with **selectable egress — Tor or Cloudflare WARP** — the same
+way LarpCode did, without patching the Electron bundle.
+
+## Why an external egress layer is needed
+
+1. **The in-app Shield / Egress dialog is inert on the stock engine.**
+   The renderer calls `/_arcodeapp/egress/*` (fallback `/_olliecode/*`) on the
+   local engine. The npm `opencode-linux-x64` 1.19.6 binary contains none of
+   those route strings, so the dialog never leaves `Shield: Connecting`.
+2. **The engine's Bun fetch rejects SOCKS proxies.**
+   `HTTPS_PROXY=socks5://127.0.0.1:9150` and `socks5h://...` both fail with
+   `TypeError: UnsupportedProxyProtocol`, and `models.dev` cannot be fetched.
+   An `http://` proxy URL works, hence the local HTTP -> SOCKS5 bridge.
+3. **Minimal XFCE sessions do not put `~/.local/bin` on `PATH`.**
+   The desktop entry ships `Exec=arcode`; it has to be rewritten to an absolute
+   path or the menu entry silently does nothing.
+4. **Engine data directory is not backward compatible with a newer fork.**
+   Pointing the stock engine at an `opencode.db` written by a newer fork aborts
+   with `Database is not empty and has no session table`. Keep the data
+   directory clean for Arcode.
+
+## What gets installed
+
+| File | Role |
+| --- | --- |
+| `~/.local/bin/arcode-egress-bridge.py` | stdlib Python bridge: `127.0.0.1:18081 -> Tor 9150`, `127.0.0.1:18082 -> WARP 40000` (HTTP CONNECT + absolute-form GET) |
+| `~/.local/bin/arcode` | wrapper: reads `~/.config/arcode-egress`, keeps the bridge alive, exports `HTTPS_PROXY`/`HTTP_PROXY`/`ALL_PROXY` + `NO_PROXY=127.0.0.1,localhost,::1`, then execs `~/.local/lib/arcode/arcode` |
+| `~/.local/bin/arcode-egress` | switch + restart: `tor`, `warp`, `direct`, `status` |
+| `~/.config/arcode-egress` | persisted mode, default `tor` |
+| `~/.local/share/applications/ai.arcode.desktop` | `Exec=` rewritten to the wrapper's absolute path |
+
+## Install
+
+```bash
+bash scripts/build-linux.sh
+bash installer/linux/install.sh --from build/linux/arcode
+bash linux/debian/install-debian.sh
+```
+
+Prerequisites that must already be running on the host:
+
+- Tor with `SocksPort 127.0.0.1:9150`
+- Cloudflare WARP client (`warp-svc`, `warp-cli status` = Connected) exposing
+  its local SOCKS5 proxy on `127.0.0.1:40000`
+
+## Use
+
+```bash
+arcode-egress status        # mode, bridge state, egress IP (cdn-cgi/trace)
+arcode-egress tor           # route through Tor, restart Arcode
+arcode-egress warp          # route through Cloudflare WARP, restart Arcode
+arcode-egress direct        # no proxy
+```
+
+`arcode` / the desktop menu entry both go through the wrapper, so the selected
+mode applies to Electron and to the engine it spawns.
+
+## Verified on the Debian 12 host (2026-12-22)
+
+| Check | Result |
+| --- | --- |
+| `arcode-egress tor` | engine env `HTTPS_PROXY=http://127.0.0.1:18081`; `ss` shows `opencode-cli -> 18081 -> 9150`; egress `cdn-cgi/trace` gives a Tor exit (`warp=off`) |
+| `arcode-egress warp` | engine env `HTTPS_PROXY=http://127.0.0.1:18082`; `ss` shows bridge -> `40000`; egress `104.28.222.47 warp=on loc=SG` |
+| Engine `models.dev` fetch | no `Failed to fetch models.dev` in `~/.local/share/opencode/log/opencode.log`; UI reports 75+ providers connected |
+| Dead-proxy control | `HTTPS_PROXY=http://127.0.0.1:18099` -> `ECONNREFUSED`, proving the engine honours the variable |
+| Window | `xwininfo` shows `arcode` 1279x799 on `DISPLAY=:1` |
+
+## Caveats
+
+- `warp-svc` and `tor` are not started by this wrapper; after a container
+  restart start them first, then `arcode-egress <mode>`.
+- WARP's local SOCKS5 proxy occasionally answers `0x04 host unreachable` under
+  rapid reconnects; a retry succeeds.
+- The in-app Shield dialog still shows `Connecting`; ignore it, egress is
+  controlled by `arcode-egress`.
+- Uninstall: `bash linux/debian/install-debian.sh --uninstall`.

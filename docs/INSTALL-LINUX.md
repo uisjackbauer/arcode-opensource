@@ -102,3 +102,20 @@ node scripts/fetch-engine.mjs --target ~/.local/lib/arcode/desktop-pkg/resources
 ```
 
 The launcher also seeds it from an `opencode` CLI on `PATH`.
+
+## Debian 12 egress wrapper (completed 2026-12-22)
+
+On Debian 12 the stock engine build needs an external egress layer to switch
+between Tor and Cloudflare WARP: the in-app Shield dialog relies on fork-only
+engine routes (`/_arcodeapp/egress/*`), and the engine's Bun fetch rejects
+`socks5://` proxy URLs. The add-on lives in
+[`linux/debian/`](../../linux/debian/README.md):
+
+```bash
+bash linux/debian/install-debian.sh
+arcode-egress tor|warp|direct|status
+```
+
+It installs a wrapper at `~/.local/bin/arcode`, a local HTTP -> SOCKS5 bridge
+(`18081 -> Tor 9150`, `18082 -> WARP 40000`) and rewrites the desktop entry to
+an absolute path. Verified on Debian 12 (bookworm), 2026-12-22.
