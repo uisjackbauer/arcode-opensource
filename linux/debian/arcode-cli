@@ -1,0 +1,32 @@
+#!/bin/sh
+# Author: workb  date: 2026-12-22
+# Arcode bundled engine CLI with the same selectable egress as the GUI wrapper.
+# Usage: arcode-cli [opencode arguments], e.g. arcode-cli --version, arcode-cli models.
+MODE_FILE="$HOME/.config/arcode-egress"
+BRIDGE="$HOME/.local/bin/arcode-egress-bridge.py"
+CLI="$HOME/.local/lib/arcode/desktop-pkg/resources/opencode-cli"
+
+mode=$(tr -d '[:space:]' < "$MODE_FILE" 2>/dev/null)
+case "$mode" in
+    warp)   port=18082 ;;
+    direct) port= ;;
+    *)      mode=tor; port=18081 ;;
+esac
+
+if [ -n "$port" ]; then
+    if ! pgrep -u "$(id -u)" -f 'arcode-egress-bridge\.py' >/dev/null 2>&1; then
+        nohup setsid python3 "$BRIDGE" >/dev/null 2>&1 < /dev/null &
+        sleep 0.8
+    fi
+    HTTPS_PROXY="http://127.0.0.1:$port"
+    HTTP_PROXY="$HTTPS_PROXY"
+    ALL_PROXY="$HTTPS_PROXY"
+    export HTTPS_PROXY HTTP_PROXY ALL_PROXY
+    NO_PROXY="127.0.0.1,localhost,::1"
+    no_proxy="$NO_PROXY"
+    export NO_PROXY no_proxy
+else
+    unset HTTPS_PROXY HTTP_PROXY ALL_PROXY
+fi
+
+exec "$CLI" "$@"

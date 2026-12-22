@@ -32,6 +32,7 @@ way LarpCode did, without patching the Electron bundle.
 | --- | --- |
 | `~/.local/bin/arcode-egress-bridge.py` | stdlib Python bridge: `127.0.0.1:18081 -> Tor 9150`, `127.0.0.1:18082 -> WARP 40000` (HTTP CONNECT + absolute-form GET) |
 | `~/.local/bin/arcode` | wrapper: reads `~/.config/arcode-egress`, keeps the bridge alive, exports `HTTPS_PROXY`/`HTTP_PROXY`/`ALL_PROXY` + `NO_PROXY=127.0.0.1,localhost,::1`, then execs `~/.local/lib/arcode/arcode` |
+| `~/.local/bin/arcode-cli` | bundled engine (`opencode-cli` 1.19.6) with the same egress env; full CLI, no GUI needed |
 | `~/.local/bin/arcode-egress` | switch + restart: `tor`, `warp`, `direct`, `status` |
 | `~/.config/arcode-egress` | persisted mode, default `tor` |
 | `~/.local/share/applications/ai.arcode.desktop` | `Exec=` rewritten to the wrapper's absolute path |
@@ -60,7 +61,26 @@ arcode-egress direct        # no proxy
 ```
 
 `arcode` / the desktop menu entry both go through the wrapper, so the selected
-mode applies to Electron and to the engine it spawns.
+mode applies to Electron and to the engine it spawns. `arcode` is the **GUI
+desktop app**, not a CLI: a second invocation from SSH exits immediately with
+only harmless D-Bus warnings because Electron hands off to the window that is
+already open. Use `arcode-egress <mode>` to restart it.
+
+For terminal work use the bundled engine directly through `arcode-cli`
+(same egress, no DISPLAY needed):
+
+```bash
+arcode-cli --version           # 1.19.6
+arcode-cli models              # list providers/models via the selected egress
+arcode-cli run "hello"         # one-shot prompt
+arcode-cli                     # interactive TUI (opencode CLI)
+arcode-cli serve               # headless server, equivalent to what the GUI spawns
+arcode-cli attach http://127.0.0.1:4096
+```
+
+`serve` is only one subcommand of the CLI, not a limitation. The GUI itself
+starts `opencode-cli serve --hostname 127.0.0.1 --port 0` as its background
+service.
 
 ## Verified on the Debian 12 host (2026-12-22)
 
@@ -72,6 +92,8 @@ mode applies to Electron and to the engine it spawns.
 | Dead-proxy control | `HTTPS_PROXY=http://127.0.0.1:18099` -> `ECONNREFUSED`, proving the engine honours the variable |
 | Window | `xwininfo` shows `arcode` 1279x799 on `DISPLAY=:1` |
 | `env -u DISPLAY arcode` from SSH | wrapper defaults `DISPLAY=:1`; window opens and UI reports 75+ providers |
+| `arcode` while a window is open | exit 0, D-Bus warnings only, existing `arcode` window stays (Electron single-instance handoff) |
+| `arcode-cli --version` / `models` | `1.19.6`; model list returned through `HTTPS_PROXY=http://127.0.0.1:18081` |
 
 ## Caveats
 

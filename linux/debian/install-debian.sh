@@ -5,6 +5,7 @@
 # Installs the selectable-egress layer on top of an existing user-local Arcode
 # tree (~/.local/lib/arcode):
 #   ~/.local/bin/arcode                  wrapper (reads mode, sets HTTPS_PROXY)
+#   ~/.local/bin/arcode-cli              bundled engine CLI with the same egress
 #   ~/.local/bin/arcode-egress           switch: tor | warp | direct | status
 #   ~/.local/bin/arcode-egress-bridge.py local HTTP -> SOCKS5 bridge
 #   ~/.config/arcode-egress              persisted mode (default: tor)
@@ -36,7 +37,7 @@ mode_file="$HOME/.config/arcode-egress"
 desktop="$prefix/share/applications/ai.arcode.desktop"
 
 if [ "$mode" = uninstall ]; then
-    rm -f -- "$bin/arcode-egress" "$bin/arcode-egress-bridge.py"
+    rm -f -- "$bin/arcode-cli" "$bin/arcode-egress" "$bin/arcode-egress-bridge.py"
     ln -sfn -- "../lib/arcode/arcode" "$bin/arcode"
     if [ -f "$desktop" ]; then
         sed -i "s|^Exec=$bin/arcode |Exec=arcode |" "$desktop" || true
@@ -52,6 +53,7 @@ fi
 
 mkdir -p -- "$bin" "$(dirname -- "$mode_file")"
 install -m 755 -- "$here/arcode" "$bin/arcode"
+install -m 755 -- "$here/arcode-cli" "$bin/arcode-cli"
 install -m 755 -- "$here/arcode-egress" "$bin/arcode-egress"
 install -m 755 -- "$here/arcode-egress-bridge.py" "$bin/arcode-egress-bridge.py"
 
@@ -65,6 +67,8 @@ fi
 
 printf 'Debian egress wrapper installed.\n'
 printf '  mode file : %s (currently %s)\n' "$mode_file" "$(tr -d '[:space:]' < "$mode_file")"
+printf '  GUI       : %s/arcode   (Xvfb :1; second launch hands off to the running window)\n' "$bin"
+printf '  CLI       : %s/arcode-cli --version | models | run "..." | serve | attach <url>\n' "$bin"
 printf '  switch    : %s/arcode-egress tor|warp|direct|status\n' "$bin"
 printf 'Prerequisites (must already run on this host):\n'
 printf '  tor  SocksPort 127.0.0.1:9150        -> bridge 127.0.0.1:18081\n'
