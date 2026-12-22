@@ -78,6 +78,28 @@ arcode-cli serve               # headless server, equivalent to what the GUI spa
 arcode-cli attach http://127.0.0.1:4096
 ```
 
+### Free-model 429 auto-reset (FC-equivalent)
+
+`arcode-usage-reset.py` ports FocusCode's usage-reset logic to Debian: it clears
+stored auth / wipes `opencode.db` (with backup), rotates `larpcode-fingerprint.json`,
+then rotates WARP **registration** (`disconnect` / `registration delete` /
+`registration new` / `connect`) and falls back to Tor `SIGNAL NEWNYM`, confirming
+each exit with a real isolated-XDG CLI probe before returning.
+
+```bash
+arcode-usage-reset.py probe     # probe current exit (OK / LIMITED)
+arcode-usage-reset.py rotate    # rotate WARP registration once + probe
+arcode-usage-reset.py tor       # rotate Tor NEWNYM loop + probe
+arcode-usage-reset.py reset     # full clear-auth + wipe + WARP -> Tor loop
+arcode-usage-reset.py auto 300  # daemon: probe every 300s, auto-reset on 429
+```
+
+`arcode-cli` automatically runs a pre-flight 429 probe before `run` / `-m` /
+`--model` calls and triggers `do_reset()` when the current exit is free-limited.
+Set `ARCODE_NO_AUTO_RESET=1` to skip this check. Note that this only fixes local
+state and exit selection: if opencode.ai's free pool is globally cooling, every
+exit returns `Free usage limit reached` until the upstream window reopens.
+
 `serve` is only one subcommand of the CLI, not a limitation. The GUI itself
 starts `opencode-cli serve --hostname 127.0.0.1 --port 0` as its background
 service.

@@ -1,9 +1,12 @@
 #!/bin/sh
 # Author: workb  date: 2026-12-22
-# Arcode bundled engine CLI with the same selectable egress as the GUI wrapper.
+# Arcode bundled engine CLI with the same selectable egress as the GUI wrapper,
+# plus automatic 429 (Free usage limit) recovery via arcode-usage-reset.py.
 # Usage: arcode-cli [opencode arguments], e.g. arcode-cli --version, arcode-cli models.
+#        ARCODE_NO_AUTO_RESET=1 disables the pre-flight 429 check.
 MODE_FILE="$HOME/.config/arcode-egress"
 BRIDGE="$HOME/.local/bin/arcode-egress-bridge.py"
+RESET="$HOME/.local/bin/arcode-usage-reset.py"
 CLI="$HOME/.local/lib/arcode/desktop-pkg/resources/opencode-cli"
 
 mode=$(tr -d '[:space:]' < "$MODE_FILE" 2>/dev/null)
@@ -18,15 +21,55 @@ if [ -n "$port" ]; then
         nohup setsid python3 "$BRIDGE" >/dev/null 2>&1 < /dev/null &
         sleep 0.8
     fi
-    HTTPS_PROXY="http://127.0.0.1:$port"
-    HTTP_PROXY="$HTTPS_PROXY"
-    ALL_PROXY="$HTTPS_PROXY"
-    export HTTPS_PROXY HTTP_PROXY ALL_PROXY
-    NO_PROXY="127.0.0.1,localhost,::1"
-    no_proxy="$NO_PROXY"
-    export NO_PROXY no_proxy
-else
-    unset HTTPS_PROXY HTTP_PROXY ALL_PROXY
+fi
+
+apply_proxy() {
+    if [ -n "$port" ]; then
+        HTTPS_PROXY="http://127.0.0.1:$port"
+        HTTP_PROXY="$HTTPS_PROXY"
+        ALL_PROXY="$HTTPS_PROXY"
+        export HTTPS_PROXY HTTP_PROXY ALL_PROXY
+        NO_PROXY="127.0.0.1,localhost,::1"
+        no_proxy="$NO_PROXY"
+        export NO_PROXY no_proxy
+    else
+        unset HTTPS_PROXY HTTP_PROXY ALL_PROXY
+    fi
+}
+apply_proxy
+
+# 429 auto-trigger: only for real model calls ("run" / -m / --model), and only
+# when the reset helper is installed. A single isolated real-CLI probe decides
+# whether the current exit is free-limited; if so, rotate WARP registration /
+# Tor NEWNYM until a fresh exit passes, then re-read the egress mode before exec.
+if [ -z "${ARCODE_NO_AUTO_RESET:-}" ] && [ -f "$RESET" ]; then
+    case " $* " in
+        *" run "*|*" -m "*|*" --model "*)
+            python3 - "$port" "$RESET" <<'PY'
+import importlib.util, sys
+port, path = sys.argv[1], sys.argv[2]
+spec = importlib.util.spec_from_file_location("arcode_usage_reset", path)
+m = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(m)
+proxy = ("http://127.0.0.1:" + port) if port else None
+try:
+    res = m.test_usage(proxy)
+except Exception:
+    res = None
+if res is False:
+    print("[arcode-cli] free usage limited on current exit, auto-rotating...", flush=True)
+    mode, ip = m.do_reset(verbose=False)
+    print("[arcode-cli] auto-reset -> mode=%s exit=%s" % (mode, ip), flush=True)
+PY
+            mode=$(tr -d '[:space:]' < "$MODE_FILE" 2>/dev/null)
+            case "$mode" in
+                warp)   port=18082 ;;
+                direct) port= ;;
+                *)      port=18081 ;;
+            esac
+            apply_proxy
+            ;;
+    esac
 fi
 
 exec "$CLI" "$@"
